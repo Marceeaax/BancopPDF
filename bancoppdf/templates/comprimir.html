@@ -1,0 +1,295 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>BancopPDF – Comprimir PDF</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+    body { background:#f4f7fb; }
+    header { background:#0073CF; color:white; text-align:center; padding:20px; }
+    .upload-area {
+        border:2px dashed #0073CF; border-radius:10px;
+        padding:60px; text-align:center; color:#555;
+        transition:background 0.3s, box-shadow 0.3s; margin-top:40px;
+        cursor:pointer;
+    }
+    .upload-area.dragover {
+        background: rgba(0,0,0,0.3);
+        color:white; box-shadow:0 0 20px rgba(0,0,0,0.4);
+    }
+    #previewContainer {
+        display:flex; flex-wrap:wrap; gap:20px; margin-top:20px;
+        justify-content:flex-start;
+    }
+    .pdf-preview {
+        width:150px; text-align:center; position:relative;
+    }
+    .pdf-preview img {
+        width:150px; height:200px; object-fit:cover;
+        border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.2);
+    }
+    .pdf-preview p {
+        width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+        margin-top:5px; font-size:0.9rem;
+    }
+    .pdf-actions {
+        position:absolute; top:5px; right:5px;
+        display:flex; gap:5px; opacity:0; transition:opacity 0.2s;
+    }
+    .pdf-preview:hover .pdf-actions { opacity:1; }
+    .pdf-actions button {
+        border:none; background:rgba(0,0,0,0.6); color:white;
+        border-radius:50%; width:30px; height:30px; cursor:pointer;
+    }
+    .btn-primary {
+        background:#FF7F27; border:none; border-radius:30px;
+        padding:12px 30px; font-weight:bold;
+    }
+    .btn-primary:hover { background:#e56e1d; }
+    .options-panel {
+        background:white; padding:20px; border-radius:10px;
+        box-shadow:0 2px 6px rgba(0,0,0,0.1);
+    }
+    .options-panel h5 { color:#0073CF; margin-bottom:10px; 
+    }
+    /* Botón flotante arriba de la franja azul */
+    .btn-back-floating {
+      position: absolute;
+      top: 15px;
+      left: 20px;
+      background: #FF7F27;
+      color: white;
+      font-weight: bold;
+      border-radius: 50%;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      text-decoration: none;
+      box-shadow: 0px 2px 6px rgba(0,0,0,0.3);
+      transition: background 0.3s ease, transform 0.2s ease;
+      z-index: 10;
+    }
+
+    .btn-back-floating:hover {
+      background: #e56e1d;
+      color: white;
+      transform: scale(1.08);
+    }
+</style>
+</head>
+<body>
+
+<header>
+    <a href="/" class="btn-back-floating">⮌</a>
+    <h2>Comprimir PDF – BancopPDF</h2>
+    <p>Reduce el tamaño de tus PDFs con el nivel de compresión que prefieras</p>
+</header>
+
+<div class="container my-5">
+
+    <!-- Paso 1 -->
+    <div id="step1" class="text-center">
+        <div id="uploadArea" class="upload-area">
+            <h4>Arrastra aquí tus PDFs o haz clic para seleccionar</h4>
+            <input type="file" id="fileInput" multiple accept="application/pdf" hidden>
+            <button id="selectBtn" class="btn btn-primary mt-3">Seleccionar PDF</button>
+        </div>
+    </div>
+
+    <!-- Paso 2 -->
+    <div id="step2" style="display:none;">
+        <div class="row">
+            <!-- Columna izquierda: previews -->
+            <div class="col-md-8">
+                <h4 class="mb-4">Archivos seleccionados</h4>
+                <div id="previewContainer"></div>
+                <button id="addMoreBtn" class="btn btn-secondary mt-3">➕ Agregar más archivos</button>
+            </div>
+
+            <!-- Columna derecha: opciones de compresión -->
+            <div class="col-md-4">
+                <div class="options-panel">
+                    <div class="mb-4">
+                        <h5>COMPRESIÓN EXTREMA</h5>
+                        <p>Menor calidad, máxima reducción de tamaño.</p>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="compression" id="extreme" value="extreme">
+                            <label class="form-check-label" for="extreme">Seleccionar compresión extrema</label>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <h5>COMPRESIÓN RECOMENDADA</h5>
+                        <p>Buena calidad con buena reducción de tamaño.</p>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="compression" id="recommended" value="recommended" checked>
+                            <label class="form-check-label" for="recommended">Seleccionar compresión recomendada</label>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <h5>MENOS COMPRESIÓN</h5>
+                        <p>Alta calidad, menor reducción de tamaño.</p>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="compression" id="less" value="less">
+                            <label class="form-check-label" for="less">Seleccionar menos compresión</label>
+                        </div>
+                    </div>
+
+                    <div class="text-center">
+                        <button id="compressBtn" class="btn btn-primary mt-2">Comprimir PDF</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.10.111/pdf.min.js"></script>
+
+<script>
+const uploadArea = document.getElementById('uploadArea');
+const fileInput = document.getElementById('fileInput');
+const previewContainer = document.getElementById('previewContainer');
+const step1 = document.getElementById('step1');
+const step2 = document.getElementById('step2');
+const selectBtn = document.getElementById('selectBtn');
+const addMoreBtn = document.getElementById('addMoreBtn');
+const compressBtn = document.getElementById('compressBtn');
+
+let pdfFiles = [];
+
+// Solo los botones disparan el input
+selectBtn.addEventListener('click', () => fileInput.click());
+addMoreBtn.addEventListener('click', () => fileInput.click());
+
+// Drag & Drop
+uploadArea.addEventListener('dragover', e => {
+    e.preventDefault(); uploadArea.classList.add('dragover');
+});
+uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('dragover');
+});
+uploadArea.addEventListener('drop', e => {
+    e.preventDefault(); uploadArea.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+});
+
+fileInput.addEventListener('change', () => {
+    handleFiles(fileInput.files);
+    fileInput.value = "";
+});
+
+// Miniatura de primera página
+function renderPDFThumbnail(file, imgElement) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const typedarray = new Uint8Array(e.target.result);
+        pdfjsLib.getDocument({data: typedarray}).promise.then(pdf => {
+            pdf.getPage(1).then(page => {
+                const viewport = page.getViewport({scale:0.2});
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                page.render({canvasContext: context, viewport: viewport}).promise.then(() => {
+                    imgElement.src = canvas.toDataURL();
+                });
+            });
+        });
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function handleFiles(files) {
+    [...files].forEach(file => {
+        if (file.type === "application/pdf") {
+            const id = Date.now() + Math.random();
+            pdfFiles.push({ id, file });
+
+            const preview = document.createElement('div');
+            preview.classList.add('pdf-preview');
+            preview.dataset.id = id;
+
+            const img = document.createElement('img');
+            img.alt = file.name;
+            preview.appendChild(img);
+            renderPDFThumbnail(file, img);
+
+            const actions = document.createElement('div');
+            actions.classList.add('pdf-actions');
+            actions.innerHTML = `<button onclick="removePreview(this)">✖</button>`;
+            preview.appendChild(actions);
+
+            const p = document.createElement('p');
+            p.textContent = file.name;
+            p.title = file.name;
+            preview.appendChild(p);
+
+            previewContainer.appendChild(preview);
+        }
+    });
+
+    if (pdfFiles.length > 0) {
+        step1.style.display = "none";
+        step2.style.display = "block";
+    }
+}
+
+// Eliminar archivo
+function removePreview(btn) {
+    const preview = btn.closest('.pdf-preview');
+    const id = preview.dataset.id;
+    pdfFiles = pdfFiles.filter(item => item.id != id);
+    preview.remove();
+    if (pdfFiles.length === 0) {
+        step2.style.display = "none";
+        step1.style.display = "block";
+    }
+}
+
+// Reordenar
+new Sortable(previewContainer, {
+    animation:150,
+    ghostClass:'sortable-ghost',
+    onEnd: () => {
+        const newOrder = [];
+        previewContainer.querySelectorAll('.pdf-preview').forEach(div => {
+            const id = div.dataset.id;
+            const item = pdfFiles.find(f => f.id == id);
+            if (item) newOrder.push(item);
+        });
+        pdfFiles = newOrder;
+    }
+});
+
+compressBtn.addEventListener('click', () => {
+    const compression = document.querySelector('input[name="compression"]:checked').value;
+    const formData = new FormData();
+    pdfFiles.forEach((item, index) => formData.append(`pdf_${index}`, item.file));
+    formData.append('total', pdfFiles.length);
+    formData.append('compression', compression);
+
+    fetch("{% url 'compress_pdf' %}", {
+        method:'POST',
+        body:formData,
+        headers:{ 'X-CSRFToken': '{{ csrf_token }}' }
+    }).then(res => res.blob())
+      .then(blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'BancopPDF_compressed.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    });
+});
+</script>
+
+</body>
+</html>

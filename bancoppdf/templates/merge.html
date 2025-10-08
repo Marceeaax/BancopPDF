@@ -1,0 +1,272 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>BancopPDF - Unir PDFs</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f4f7fb; }
+    header { background: #0073CF; color: white; padding: 20px; text-align: center; }
+    .upload-area {
+      border: 2px dashed #0073CF;
+      border-radius: 10px;
+      padding: 40px;
+      text-align: center;
+      color: #555;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .upload-area.dragover { background: #e6f0ff; }
+    #previewContainer {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px;
+    }
+    .pdf-preview {
+      position: relative; width: 150px; text-align: center;
+    }
+    .pdf-preview img {
+      width: 150px; height: 200px; object-fit: cover;
+      border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      transition: transform 0.2s;
+    }
+
+    .pdf-preview p {
+      width: 150px;             /* mismo ancho que la miniatura */
+      overflow: hidden;         /* oculta el resto */
+      white-space: nowrap;      /* evita salto de línea */
+      text-overflow: ellipsis;  /* agrega "..." */
+      margin: 5px 0 0 0;        /* pequeño margen superior */
+      font-size: 0.85rem;       /* opcional, para que quepa mejor */
+    }
+
+    .pdf-actions {
+      position: absolute; top: 5px; right: 5px;
+      display: flex; gap: 5px; opacity: 0; transition: opacity 0.2s;
+    }
+    .pdf-preview:hover .pdf-actions { opacity: 1; }
+    .pdf-actions button {
+      border: none; background: rgba(0,0,0,0.6); color: white;
+      border-radius: 50%; width: 30px; height: 30px; cursor: pointer;
+    }
+    .btn-merge {
+      margin-top: 30px; background: #FF7F27; color: white;
+      font-weight: bold; border-radius: 30px; padding: 12px 30px; font-size: 18px;
+    }
+    /* Header */
+    header {
+      background: #0073CF;
+      color: white;
+      padding: 40px 20px 25px 20px;
+      text-align: center;
+      position: relative;
+    }
+
+    /* Botón flotante arriba de la franja azul */
+    .btn-back-floating {
+      position: absolute;
+      top: 15px;
+      left: 20px;
+      background: #FF7F27;
+      color: white;
+      font-weight: bold;
+      border-radius: 50%;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      text-decoration: none;
+      box-shadow: 0px 2px 6px rgba(0,0,0,0.3);
+      transition: background 0.3s ease, transform 0.2s ease;
+      z-index: 10;
+    }
+
+    .btn-back-floating:hover {
+      background: #e56e1d;
+      color: white;
+      transform: scale(1.08);
+    }
+  </style>
+</head>
+<body>
+  
+<header>
+  <a href="/" class="btn-back-floating">⮌</a>
+  <h2>📄 Unir PDFs - BancopPDF</h2>
+  <p>Sube y organiza tus archivos antes de unirlos</p>
+</header>
+
+<div class="container my-5">
+
+  <!-- Área Drag & Drop -->
+  <div id="uploadArea" class="upload-area">
+    <p>Arrastra aquí tus PDFs o haz clic para seleccionar</p>
+    <input type="file" id="fileInput" multiple accept="application/pdf" hidden>
+  </div>
+
+  <!-- Vista previa con Sortable -->
+  <div id="previewContainer">
+    <!-- miniaturas PDF -->
+  </div>
+
+  <!-- Botón unir -->
+  <div class="text-center">
+    <button id="mergeBtn" class="btn btn-merge" disabled>Unir PDFs</button>
+  </div>
+
+</div>
+
+<!-- SortableJS -->
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<!-- PDF.js para generar la miniatura -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.10.111/pdf.min.js"></script>
+
+<script>
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+  const previewContainer = document.getElementById('previewContainer');
+  const mergeBtn = document.getElementById('mergeBtn');
+
+  let pdfFiles = [];
+
+  uploadArea.addEventListener('click', () => fileInput.click());
+  uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault(); uploadArea.classList.add('dragover');
+  });
+  uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('dragover');
+  });
+  uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault(); uploadArea.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+  });
+
+  fileInput.addEventListener('change', () => {
+    handleFiles(fileInput.files);
+  });
+
+  // ---- Generar miniatura con PDF.js ----
+  function renderPDFThumbnail(file, imgElement) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const typedarray = new Uint8Array(e.target.result);
+      pdfjsLib.getDocument({data: typedarray}).promise.then(function(pdf) {
+        pdf.getPage(1).then(function(page) {
+          const viewport = page.getViewport({scale: 0.2}); // escala pequeña para miniatura
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          page.render({canvasContext: context, viewport: viewport}).promise.then(function() {
+            imgElement.src = canvas.toDataURL(); // Asignar miniatura al <img>
+          });
+        });
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function handleFiles(files) {
+    [...files].forEach(file => {
+      if (file.type === "application/pdf") {
+        const id = Date.now() + Math.random();
+        pdfFiles.push({ id, file, rotation: 0 });
+
+        const preview = document.createElement('div');
+        preview.classList.add('pdf-preview');
+        preview.dataset.id = id;
+
+        const img = document.createElement('img');
+        img.alt = file.name;
+        preview.appendChild(img);
+
+        // Generar miniatura real de la primera página
+        renderPDFThumbnail(file, img);
+
+        const actions = document.createElement('div');
+        actions.classList.add('pdf-actions');
+        actions.innerHTML = `
+            <button onclick="rotate(this)">⟳</button>
+            <button onclick="removePreview(this)">✖</button>
+        `;
+        preview.appendChild(actions);
+
+        const nameP = document.createElement('p');
+        nameP.classList.add('small','mt-1');
+        nameP.textContent = file.name;
+        preview.appendChild(nameP);
+
+        previewContainer.appendChild(preview);
+      }
+    });
+
+    // ✅ habilitar si hay al menos 1 PDF
+    mergeBtn.disabled = pdfFiles.length === 0;
+  }
+
+  function removePreview(btn) {
+    const preview = btn.closest('.pdf-preview');
+    const id = preview.dataset.id;
+    pdfFiles = pdfFiles.filter(item => item.id != id);
+    preview.remove();
+
+    // ✅ deshabilitar si ya no quedan PDFs
+   mergeBtn.disabled = pdfFiles.length === 0;
+  }
+
+  function rotate(btn) {
+    const preview = btn.closest('.pdf-preview');
+    const id = preview.dataset.id;
+    const img = preview.querySelector("img");
+    let rotation = img.dataset.rotation ? parseInt(img.dataset.rotation) : 0;
+    rotation = (rotation + 90) % 360;
+    img.style.transform = `rotate(${rotation}deg)`;
+    img.dataset.rotation = rotation;
+    const pdf = pdfFiles.find(item => item.id == id);
+    if(pdf) pdf.rotation = rotation;
+  }
+
+  // Inicializar Sortable para reordenar
+  new Sortable(previewContainer, {
+    animation: 150,
+    ghostClass: 'sortable-ghost',
+    onEnd: function () {
+      const newOrder = [];
+      previewContainer.querySelectorAll('.pdf-preview').forEach(div => {
+        const id = div.dataset.id;
+        const item = pdfFiles.find(f => f.id == id);
+        if (item) newOrder.push(item);
+      });
+      pdfFiles = newOrder;
+      console.log("Nuevo orden: ", pdfFiles.map(f => f.file.name));
+    }
+  });
+
+  mergeBtn.addEventListener('click', () => {
+    const formData = new FormData();
+    pdfFiles.forEach((item, index) => {
+      formData.append(`pdf_${index}`, item.file);
+      formData.append(`rotation_${index}`, item.rotation);
+    });
+    formData.append('total', pdfFiles.length);
+
+    fetch("{% url 'merge_pdfs' %}", {
+      method: 'POST',
+      body: formData,
+      headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+    }).then(res => res.blob())
+      .then(blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'BancopPDF_unido.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+  });
+</script>
+
+</body>
+</html>
